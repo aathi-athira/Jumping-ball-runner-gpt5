@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Jumping Ball Runner</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: 'Comic Sans MS', sans-serif;
+    background: #87CEEB;
+  }
+  canvas {
+    display: block;
+    background: linear-gradient(to top, #87CEEB, #fff);
+  }
+  #ui {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    color: #fff;
+    font-size: 24px;
+    text-shadow: 2px 2px #000;
+  }
+  #retryBtn {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    padding: 12px 24px;
+    font-size: 24px;
+    background: #ff69b4;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="ui">Score: 0 | High Score: 0</div>
+<button id="retryBtn">Retry</button>
+
+<canvas id="gameCanvas"></canvas>
+
+<audio id="jumpSound" src="https://www.soundjay.com/button/sounds/button-16.mp3"></audio>
+<audio id="hitSound" src="https://www.soundjay.com/button/sounds/button-10.mp3"></audio>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+let score = 0;
+let highScore = localStorage.getItem('highScore') || 0;
+let speed = 8;
+let gravity = 1;
+let gameOver = false;
+
+const player = {
+  x: 100,
+  y: canvas.height - 100,
+  width: 50,
+  height: 50,
+  dy: 0,
+  jumpForce: -18,
+  grounded: true,
+  color: '#ff6347'
+};
+
+const obstacles = [];
+let obstacleTimer = 0;
+let obstacleInterval = 90; // shorter interval
+
+const backgrounds = [
+  { x: 0, y: 0, width: canvas.width, height: canvas.height, speed: 1, color: '#ADD8E6' },
+  { x: 0, y: canvas.height - 150, width: canvas.width, height: 150, speed: 2, color: '#90EE90' }
+];
+
+const jumpSound = document.getElementById('jumpSound');
+const hitSound = document.getElementById('hitSound');
+const retryBtn = document.getElementById('retryBtn');
+const ui = document.getElementById('ui');
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') jump();
+});
+
+canvas.addEventListener('click', jump);
+
+retryBtn.addEventListener('click', () => {
+  resetGame();
+  retryBtn.style.display = 'none';
+});
+
+function jump() {
+  if (player.grounded && !gameOver) {
+    player.dy = player.jumpForce;
+    player.grounded = false;
+    jumpSound.play();
+  }
+}
+
+function createObstacle() {
+  const minHeight = 40;
+  const maxHeight = 100;
+  const height = minHeight + Math.random() * (maxHeight - minHeight);
+
+  const minWidth = 40;
+  const maxWidth = 80;
+  const width = minWidth + Math.random() * (maxWidth - minWidth);
+
+  obstacles.push({
+    x: canvas.width,
+    y: canvas.height - 100 - height,
+    width: width,
+    height: height,
+    color: '#8B0000'
+  });
+}
+
+function updateObstacles() {
+  obstacleTimer++;
+  if (obstacleTimer > obstacleInterval) {
+    createObstacle();
+    obstacleTimer = 0;
+  }
+
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    obstacles[i].x -= speed;
+
+    // Remove off-screen obstacles
+    if (obstacles.length > 100) { // never allow infinite buildup
+    obstacles.splice(0, obstacles.length - 100);
+    }
+
+
+    // Collision detection
+    if (
+      player.x < obstacles[i].x + obstacles[i].width &&
+      player.x + player.width > obstacles[i].x &&
+      player.y < obstacles[i].y + obstacles[i].height &&
+      player.y + player.height > obstacles[i].y
+    ) {
+      endGame();
+    }
+  }
+}
+
+function updatePlayer() {
+  player.dy += gravity;
+  player.y += player.dy;
+
+  if (player.y + player.height >= canvas.height - 100) {
+    player.y = canvas.height - 100 - player.height;
+    player.dy = 0;
+    player.grounded = true;
+  }
+}
+
+function updateBackgrounds() {
+  backgrounds.forEach(bg => {
+    bg.x -= bg.speed;
+    if (bg.x <= -canvas.width) bg.x = 0;
+  });
+}
+
+function drawBackgrounds() {
+  backgrounds.forEach(bg => {
+    ctx.fillStyle = bg.color;
+    ctx.fillRect(bg.x, bg.y, bg.width, bg.height);
+    ctx.fillRect(bg.x + canvas.width, bg.y, bg.width, bg.height);
+  });
+}
+
+function drawPlayer() {
+  ctx.fillStyle = player.color;
+  ctx.beginPath();
+  ctx.arc(player.x + player.width / 2, player.y + player.height / 2, player.width / 2, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawObstacles() {
+  obstacles.forEach(obs => {
+    ctx.fillStyle = obs.color;
+    ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+  });
+}
+
+function updateScore() {
+  score += 0.1;
+  if (score > highScore) highScore = Math.floor(score);
+  ui.innerHTML = `Score: ${Math.floor(score)} | High Score: ${highScore}`;
+}
+
+function endGame() {
+  gameOver = true;
+  hitSound.play();
+  localStorage.setItem('highScore', highScore);
+  retryBtn.style.display = 'block';
+}
+
+function resetGame() {
+  score = 0;
+  speed = 8;
+  obstacles.length = 0;
+  player.y = canvas.height - 100;
+  player.dy = 0;
+  gameOver = false;
+  obstacleTimer = obstacleInterval; // spawn first obstacle immediately
+  loop();
+}
+
+function loop() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  updateBackgrounds();
+  drawBackgrounds();
+
+  updatePlayer();
+  drawPlayer();
+
+  updateObstacles();
+  drawObstacles();
+
+  updateScore();
+
+  if (!gameOver) {
+    speed += 0.004; // gradually increase speed
+    requestAnimationFrame(loop);
+  }
+}
+
+// Start the first obstacle immediately
+obstacleTimer = obstacleInterval;
+
+loop();
+</script>
+
+</body>
+</html>
